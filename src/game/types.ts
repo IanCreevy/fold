@@ -1,6 +1,6 @@
 export type Vec = { x: number; y: number };
 
-export type LevelSection = "ramps" | "bridges" | "trampolines" | "mixed";
+export type LevelSection = "ramps" | "bridges" | "trampolines" | "mixed" | "oneCrease";
 export type SkyMood = "sunny" | "golden" | "storm" | "rain";
 
 export type LevelDef = {
@@ -49,6 +49,10 @@ export type SaveData = {
   skinId: string;
   scraps: number;
   ownedSkins: string[];
+  /** One Crease level ids cleared during the challenge window. */
+  oneCreaseCleared: number[];
+  /** Earned by clearing all ten One Crease postcards during the window. */
+  postmark: boolean;
 };
 
 export type GameMode = "title" | "levels" | "playing" | "won" | "shop";
@@ -58,4 +62,5 @@ export const SECTION_LABEL: Record<LevelSection, string> = {
   bridges: "Training · Bridges",
   trampolines: "Training · Trampolines",
   mixed: "Chapter 4 — The Real Game",
+  oneCrease: "One Crease",
 };

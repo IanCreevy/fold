@@ -14,6 +14,14 @@ import { unlockAudio } from "./game/audio";
 import { purchaseSkin, restorePurchases, storeBillingReady, syncOwnedSkins } from "./game/purchases";
 import { Events, initAnalytics, trackEvent } from "./game/analytics";
 import { SECTION_LABEL, type SaveData } from "./game/types";
+import {
+  enableOneCreasePreview,
+  isOneCreaseUrl,
+  oneCreaseLabel,
+  oneCreaseOpen,
+  oneCreaseStartIndex,
+  oneCreaseStatus,
+} from "./game/oneCrease";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("#app missing");
@@ -72,9 +80,16 @@ app.innerHTML = `
     </div>
 
     <div class="screen" id="titleScreen">
+      <div class="postmark hidden" id="postmark"><span>One Crease</span></div>
       <h1>Fold</h1>
       <p>Thirty training postcards — then Chapter 4, the long climb. Clear at your pace; the mix gets tougher as you go.</p>
       <p class="sub-line">${playtime.levels} postcards · ~${playtime.casualHours}h casual · ${playtime.monthsHint}</p>
+      <button class="event-card hidden" id="btnOneCrease" type="button">
+        <span class="event-kicker">Challenge</span>
+        <strong>One Crease</strong>
+        <span>Ten new postcards. Each one takes a single pinch.</span>
+        <span class="event-when">January 26 – February 8</span>
+      </button>
       <div class="actions">
         <button class="btn accent" id="btnPlay" type="button">Play</button>
         <button class="btn secondary" id="btnTitleShop" type="button">Skins</button>
@@ -149,13 +164,18 @@ const levelList = document.querySelector<HTMLDivElement>("#levelList")!;
 const skinGrid = document.querySelector<HTMLDivElement>("#skinGrid")!;
 const winStars = document.querySelector<HTMLDivElement>("#winStars")!;
 const winBlurb = document.querySelector<HTMLParagraphElement>("#winBlurb")!;
+const btnNext = document.querySelector<HTMLButtonElement>("#btnNext")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
 const shopSub = document.querySelector<HTMLParagraphElement>("#shopSub")!;
 
 const game = new FoldGame(canvas, {
   onHud: ({ levelName, attempts, running, canUndo, flapsLeft, canFlutter }) => {
-    levelMeta.textContent = levelName;
     const lvl = LEVELS[currentLevelIndex];
+    if (lvl?.section === "oneCrease") {
+      levelMeta.textContent = `${oneCreaseLabel(lvl.id)}. ${lvl.name}`;
+    } else {
+      levelMeta.textContent = levelName;
+    }
     sectionMeta.textContent = lvl ? SECTION_LABEL[lvl.section] : "";
     foldMeta.textContent = `Attempts ${attempts}`;
     btnUndo.disabled = !canUndo;
@@ -166,15 +186,22 @@ const game = new FoldGame(canvas, {
   },
   onWin: (stars, attempts) => {
     const level = LEVELS[currentLevelIndex];
+    const hadPostmark = save.postmark;
     save = recordClear(save, level.id, stars);
     winStars.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
-    if (stars === 3) {
+    const progress = oneCreaseStatus(save.oneCreaseCleared);
+    if (level.section === "oneCrease" && !hadPostmark && save.postmark) {
+      winBlurb.textContent = "All ten, one pinch each. The postmark is on the title screen.";
+    } else if (level.section === "oneCrease" && oneCreaseOpen()) {
+      winBlurb.textContent = `Cleared in ${attempts} attempts. ${progress.done} of ${progress.total} for the postmark.`;
+    } else if (stars === 3) {
       winBlurb.textContent = `First-try clear in ${attempts} attempt.`;
     } else if (stars === 2) {
       winBlurb.textContent = `Cleared in ${attempts} attempts. Beat it in 1 try for ★★★.`;
     } else {
       winBlurb.textContent = `Cleared in ${attempts} attempts. Fewer tries = more stars.`;
     }
+    btnNext.textContent = nextLevelIndex(currentLevelIndex) === null ? "Done" : "Next";
     winPanel.classList.remove("hidden");
     renderLevels();
     trackEvent(Events.LEVEL_CLEARED, {
@@ -204,6 +231,32 @@ function showTitle(show: boolean) {
   titleScreen.classList.toggle("hidden", !show);
   hud.style.visibility = show ? "hidden" : "visible";
   shell.classList.toggle("title-mode", show);
+  if (show) renderEvent();
+}
+
+function renderEvent() {
+  const card = document.querySelector<HTMLButtonElement>("#btnOneCrease")!;
+  const stamp = document.querySelector<HTMLDivElement>("#postmark")!;
+  const open = oneCreaseOpen();
+  card.classList.toggle("hidden", !open);
+  stamp.classList.toggle("hidden", !save.postmark);
+  titleScreen.classList.toggle("has-event", open);
+  titleScreen.classList.toggle("has-stamp", save.postmark);
+}
+
+function nextLevelIndex(index: number): number | null {
+  const level = LEVELS[index];
+  if (!level) return null;
+  if (level.section === "oneCrease") {
+    for (let i = index + 1; i < LEVELS.length; i++) {
+      if (LEVELS[i].section === "oneCrease") return i;
+    }
+    return null;
+  }
+  for (let i = index + 1; i < LEVELS.length; i++) {
+    if (LEVELS[i].section !== "oneCrease") return i;
+  }
+  return null;
 }
 
 function openLevels(open: boolean) {
@@ -234,13 +287,32 @@ function renderLevels() {
   const directorBar = document.querySelector<HTMLDivElement>("#directorBar")!;
   directorBar.classList.toggle("hidden", !director);
 
-  let lastSection = "";
   const chunks: string[] = [];
+  const crease: Array<{ i: number }> = [];
+  const campaign: number[] = [];
+  LEVELS.forEach((lvl, i) => {
+    if (lvl.section === "oneCrease") crease.push({ i });
+    else campaign.push(i);
+  });
+  if (crease.length) {
+    chunks.push(`<div class="section-head">${SECTION_LABEL.oneCrease}</div>`);
+    for (const { i } of crease) {
+      const lvl = LEVELS[i];
+      const stars = save.stars[lvl.id] ?? 0;
+      const starTxt = stars ? "★".repeat(stars) : "—";
+      chunks.push(`<button class="level-btn" data-i="${i}" type="button">
+        <span>${oneCreaseLabel(lvl.id)}. ${lvl.name}</span>
+        <span class="stars">${starTxt}</span>
+      </button>`);
+    }
+  }
   // Normal players: unlocked window. Director: jump anywhere + wider list around jump target.
   const maxShow = director
-    ? Math.min(LEVELS.length, Math.max(save.unlocked + 40, 80))
-    : Math.min(LEVELS.length, Math.max(save.unlocked + 8, 40));
-  for (let i = 0; i < maxShow; i++) {
+    ? Math.min(campaign.length, Math.max(save.unlocked + 40, 80))
+    : Math.min(campaign.length, Math.max(save.unlocked + 8, 40));
+  let lastSection = "";
+  for (let n = 0; n < maxShow; n++) {
+    const i = campaign[n];
     const lvl = LEVELS[i];
     if (lvl.section !== lastSection) {
       lastSection = lvl.section;
@@ -254,9 +326,9 @@ function renderLevels() {
       <span class="stars">${locked ? "Locked" : starTxt}</span>
     </button>`);
   }
-  if (maxShow < LEVELS.length) {
+  if (maxShow < campaign.length) {
     chunks.push(
-      `<p class="sub" style="margin-top:0.5rem">${LEVELS.length - maxShow} more postcards unlock as you go${director ? " — or Jump by number" : ""}…</p>`,
+      `<p class="sub" style="margin-top:0.5rem">${campaign.length - maxShow} more postcards unlock as you go${director ? " — or Jump by number" : ""}…</p>`,
     );
   }
   levelList.innerHTML = chunks.join("");
@@ -323,6 +395,11 @@ document.querySelector("#btnPlay")!.addEventListener("click", () => {
   unlockAudio();
   startLevel(Math.max(0, save.unlocked - 1));
 });
+document.querySelector("#btnOneCrease")!.addEventListener("click", () => {
+  unlockAudio();
+  const idx = oneCreaseStartIndex();
+  if (idx >= 0) startLevel(idx);
+});
 document.querySelector("#btnTitleShop")!.addEventListener("click", () => {
   unlockAudio();
   openShop(true);
@@ -368,13 +445,52 @@ document.querySelector("#btnGo")!.addEventListener("click", () => {
 btnFlutter.addEventListener("click", () => game.flutter());
 document.querySelector("#btnReplay")!.addEventListener("click", () => startLevel(currentLevelIndex));
 document.querySelector("#btnNext")!.addEventListener("click", () => {
-  startLevel(Math.min(LEVELS.length - 1, currentLevelIndex + 1));
+  const current = LEVELS[currentLevelIndex];
+  const next = nextLevelIndex(currentLevelIndex);
+  const leavingCrease = current?.section === "oneCrease" && (next === null || LEVELS[next]?.section !== "oneCrease");
+  if (next === null || leavingCrease) {
+    winPanel.classList.add("hidden");
+    showTitle(true);
+    return;
+  }
+  startLevel(next);
 });
 
+function openOneCreaseLink(url: string) {
+  if (!isOneCreaseUrl(url)) return;
+  const idx = oneCreaseStartIndex();
+  if (idx >= 0) startLevel(idx);
+}
+
+function enableEventPreviewFromUrl() {
+  if (!import.meta.env.DEV) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("event") === "preview") enableOneCreasePreview();
+}
+
+async function listenForOneCrease() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("one-crease") || isOneCreaseUrl(window.location.hash)) {
+    openOneCreaseLink("one-crease");
+  }
+  const cap = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (!cap?.isNativePlatform?.()) return;
+  try {
+    const { App } = await import("@capacitor/app");
+    const launch = await App.getLaunchUrl();
+    if (launch?.url) openOneCreaseLink(launch.url);
+    await App.addListener("appUrlOpen", (event) => openOneCreaseLink(event.url));
+  } catch (err) {
+    console.warn("One Crease link unavailable", err);
+  }
+}
+
+enableEventPreviewFromUrl();
 showTitle(true);
 renderLevels();
 renderShop();
 game.loadLevel(0);
+void listenForOneCrease();
 void syncOwnedSkins(save).then((next) => {
   save = next;
   game.setSkin(getSkin(save.skinId));

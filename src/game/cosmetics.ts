@@ -1,5 +1,6 @@
 import type { SaveData, Skin } from "./types";
 import { LEVELS } from "./levels";
+import { oneCreaseLevels, oneCreaseOpen } from "./oneCrease";
 
 export const SKINS: Skin[] = [
   {
@@ -85,6 +86,8 @@ export function defaultSave(): SaveData {
     skinId: "moth",
     scraps: 0,
     ownedSkins: ["moth", "fox"],
+    oneCreaseCleared: [],
+    postmark: false,
   };
 }
 
@@ -100,6 +103,10 @@ export function loadSave(): SaveData {
       stars: parsed.stars ?? {},
       scraps: parsed.scraps ?? 0,
       ownedSkins: parsed.ownedSkins?.length ? parsed.ownedSkins : base.ownedSkins,
+      oneCreaseCleared: Array.isArray(parsed.oneCreaseCleared)
+        ? parsed.oneCreaseCleared.filter((id) => typeof id === "number")
+        : [],
+      postmark: parsed.postmark === true,
     };
   } catch {
     return defaultSave();
@@ -149,14 +156,32 @@ export function recordClear(
   save: SaveData,
   levelId: number,
   stars: number,
+  when = new Date(),
 ): SaveData {
   const prev = save.stars[levelId] ?? 0;
   const nextStars = { ...save.stars, [levelId]: Math.max(prev, stars) };
-  const unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, levelId + 1));
+  const level = LEVELS.find((entry) => entry.id === levelId);
+  const lastCampaignId = LEVELS.reduce(
+    (max, entry) => (entry.section === "oneCrease" ? max : Math.max(max, entry.id)),
+    1,
+  );
+  const unlocked =
+    level?.section === "oneCrease"
+      ? save.unlocked
+      : Math.max(save.unlocked, Math.min(lastCampaignId, levelId + 1));
+  let oneCreaseCleared = save.oneCreaseCleared ?? [];
+  let postmark = save.postmark;
+  if (level?.section === "oneCrease" && oneCreaseOpen(when)) {
+    if (!oneCreaseCleared.includes(levelId)) oneCreaseCleared = [...oneCreaseCleared, levelId];
+    const ids = oneCreaseLevels().map((entry) => entry.id);
+    if (ids.length > 0 && ids.every((id) => oneCreaseCleared.includes(id))) postmark = true;
+  }
   const next: SaveData = {
     ...save,
     stars: nextStars,
     unlocked,
+    oneCreaseCleared,
+    postmark,
   };
   writeSave(next);
   return next;

@@ -112,6 +112,85 @@ body {
   margin-top: -0.75rem !important;
 }
 
+.event-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  align-self: flex-start;
+  width: min(100%, 22rem);
+  margin: 0 0 1rem;
+  padding: 0.8rem 1rem;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: rgba(255, 250, 242, 0.92);
+  border: 2px solid var(--crease);
+  border-radius: 18px;
+  box-shadow: 0 8px 18px var(--shadow);
+  cursor: pointer;
+}
+
+.event-card strong {
+  font-family: "Fraunces", serif;
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.event-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--crease);
+}
+
+.event-when {
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.event-card.hidden,
+.postmark.hidden {
+  display: none;
+}
+
+.postmark {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 4.6rem;
+  height: 4.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--crease);
+  border-radius: 50%;
+  color: var(--crease);
+  transform: rotate(-14deg);
+  background: rgba(255, 250, 242, 0.55);
+}
+
+.postmark span {
+  font-family: "Fraunces", serif;
+  font-size: 0.78rem;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.screen.has-event {
+  justify-content: flex-start;
+  padding-top: 1.35rem;
+  overflow-y: auto;
+}
+
+.screen.has-stamp h1 {
+  padding-right: 5rem;
+}
+
 .legal {
   display: flex;
   flex-wrap: wrap;

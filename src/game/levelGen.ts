@@ -432,6 +432,81 @@ function makeMixed(id: number, index: number): LevelDef {
   });
 }
 
+const ONE_CREASE_NAMES = [
+  "One Line",
+  "Soft Pinch",
+  "Paper Hill",
+  "Short Span",
+  "The Dip",
+  "Center Fold",
+  "Quiet Gap",
+  "Low Shelf",
+  "Far Mark",
+  "Last Pinch",
+];
+
+const ONE_CREASE_HINTS = [
+  "One pinch. Drag up at the red mark, then Go.",
+  "One pinch on the left. Then let it roll.",
+  "One crease across the gap, then Go.",
+  "One crease across the short gap, then Go.",
+  "Fold the dip flat with one pinch.",
+  "The gap sits in the middle. One crease bridges it.",
+  "A quiet gap. One pinch, then Go.",
+  "Raise the low shelf with a single fold.",
+  "Aim one crease at the mark, then roll to the door.",
+  "Last postcard. One pinch is enough.",
+];
+
+/** Ten postcards, each proved with a single crease. No wings, no second fold. */
+function makeOneCrease(id: number, index: number): LevelDef {
+  const name = ONE_CREASE_NAMES[index] ?? `One Crease ${index + 1}`;
+  const hint = ONE_CREASE_HINTS[index] ?? "One pinch, then Go.";
+  const sky: SkyMood = index % 4 === 3 ? "golden" : "sunny";
+
+  if (index < 2) {
+    const terrain = makeSolutionRibbon(index === 0 ? 920 : 880, index === 0 ? 0 : 70);
+    const fold = { x: 150 + index * 20, deltaY: -130 - index * 15 };
+    return assertDoable({
+      id,
+      name,
+      hint,
+      section: "oneCrease",
+      sky,
+      terrain,
+      spawn: { x: index === 0 ? 210 : 140, y: 860 },
+      goal: { x: 580, y: 900 },
+      foldRadius: 170,
+      guideFolds: index === 0 ? [fold] : undefined,
+      solutionFolds: [fold],
+    });
+  }
+
+  const bridgeIndex = index - 2;
+  const hard = bridgeIndex / 7;
+  const foldRadius = Math.max(140, 175 - hard * 25);
+  const folds: Array<{ x: number; deltaY: number }> = [];
+  const terrain = carveByFold(
+    clonePts(makeSolutionRibbon(820, 90)),
+    300 + bridgeIndex * 10,
+    200 + hard * 70,
+    foldRadius,
+    folds,
+  );
+  return assertDoable({
+    id,
+    name,
+    hint,
+    section: "oneCrease",
+    sky,
+    terrain,
+    spawn: { x: 100, y: 780 },
+    goal: { x: 610, y: 860 },
+    foldRadius,
+    solutionFolds: folds,
+  });
+}
+
 export function buildCampaign(): LevelDef[] {
   const levels: LevelDef[] = [];
   let id = 1;
@@ -439,5 +514,6 @@ export function buildCampaign(): LevelDef[] {
   for (let i = 0; i < 10; i++) levels.push(makeBridge(id++, i));
   for (let i = 0; i < 10; i++) levels.push(makeTrampoline(id++, i));
   for (let i = 0; i < MIXED_COUNT; i++) levels.push(makeMixed(id++, i));
+  for (let i = 0; i < ONE_CREASE_NAMES.length; i++) levels.push(makeOneCrease(id++, i));
   return levels.map(assertDoable);
 }

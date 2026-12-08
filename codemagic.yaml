@@ -72,6 +72,67 @@ workflows:
           else
             /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST"
           fi
+          if /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$PLIST"
+          else
+            /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$PLIST"
+          fi
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          path = Path("ios/App/App/Info.plist")
+          with path.open("rb") as handle:
+              data = plistlib.load(handle)
+          types = data.setdefault("CFBundleURLTypes", [])
+          found = any("fold" in entry.get("CFBundleURLSchemes", []) for entry in types)
+          if not found:
+              types.append({
+                  "CFBundleURLName": "com.navigatorofshame.fold.event",
+                  "CFBundleURLSchemes": ["fold"],
+              })
+              with path.open("wb") as handle:
+                  plistlib.dump(data, handle, fmt=plistlib.FMT_XML)
+              print("Added fold:// URL scheme")
+          else:
+              print("fold:// URL scheme already present")
+          PY
+          ICON_SET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$ICON_SET"
+          cp resources/icon.png "$ICON_SET/AppIcon-512@2x.png"
+          cat > "$ICON_SET/Contents.json" <<'EOF'
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon-512@2x.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("ios/App/App.xcodeproj/project.pbxproj")
+          text = path.read_text()
+          needle = "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;"
+          insert = needle + "\n\t\t\t\tASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;"
+          if "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS" not in text:
+              text = text.replace(needle, insert)
+              path.write_text(text)
+              print("Included the 1024 icon in the app bundle")
+          PY
+          WIDTH=$(sips -g pixelWidth "$ICON_SET/AppIcon-512@2x.png" | awk '/pixelWidth/ {print $2}')
+          HEIGHT=$(sips -g pixelHeight "$ICON_SET/AppIcon-512@2x.png" | awk '/pixelHeight/ {print $2}')
+          echo "App icon ${WIDTH}x${HEIGHT}"
+          if [ "$WIDTH" != "1024" ] || [ "$HEIGHT" != "1024" ]; then
+            echo "ERROR: App Store icon must be 1024x1024"
+            exit 1
+          fi
       - name: Set iOS build number
         script: |
           cd ios/App
@@ -89,6 +150,7 @@ workflows:
           fi
           echo "Latest TestFlight build: $LATEST -> CFBundleVersion $BUILD_NUM"
           agvtool new-version -all "$BUILD_NUM"
+          agvtool new-marketing-version 1.1
       - name: Create a new distribution certificate and profile
         script: bash scripts/codemagic-ios-signing.sh
       - name: Build IPA
